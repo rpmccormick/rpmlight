@@ -2,6 +2,7 @@
 
 from rpmlight.atmosphere import (
     CastV2PhotoSink,
+    QUIET_AMBIENT_AFTER_S,
     choose_photo_plan,
     delay_s_to_slider_pct,
     extract_photo_id,
@@ -52,7 +53,7 @@ from rpmlight.tpu import (
     query_gemini_vision_cue,
 )
 
-__version__ = "0.7.0"
+__version__ = "0.7.1"
 
 __all__ = [
     "BrilliantAmbiPluginState",
@@ -62,6 +63,7 @@ __all__ = [
     "KodiJsonRpcToastSink",
     "MiniMqttPublisher",
     "NanoleafUdpSink",
+    "QUIET_AMBIENT_AFTER_S",
     "RPMLightEngine",
     "SliderCurveParams",
     "SubBassBeatDetector",

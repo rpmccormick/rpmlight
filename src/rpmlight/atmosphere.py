@@ -14,15 +14,16 @@ import threading
 import time
 import urllib.parse
 
-MIN_PHOTO_DELAY_S = 5.0
+MIN_PHOTO_DELAY_S = 4.5
 MAX_PHOTO_DELAY_S = 20.0
+QUIET_AMBIENT_AFTER_S = 55.0
 DEFAULT_SLIDER_PCT = 50
 DEFAULT_AMBILED_BRIGHTNESS_PCT = 85
 
 _SLIDER_CURVE_POINTS: tuple[tuple[float, float], ...] = (
     (1.0, MAX_PHOTO_DELAY_S),
     (25.0, 16.5),
-    (50.0, 12.5),
+    (50.0, 13.0),
     (75.0, 8.5),
     (100.0, MIN_PHOTO_DELAY_S),
 )
@@ -280,32 +281,29 @@ def choose_photo_plan(
     is_followup: bool = False,
     slider_pct: float = 50.0,
 ) -> tuple[int, float]:
-    """Decide ``(max_angles_to_show, per_photo_dwell_s)`` clamped strictly to ``[5.0, 20.0]``.
+    """Decide ``(max_angles_to_show, per_photo_dwell_s)`` clamped strictly to ``[4.5, 20.0]``.
 
-    Every spoken subject starts with ``1`` photo so passing mentions or Whisper mishears never
-    lock the screen into a 30–40s multi-photo sequence; 2nd/3rd angles unlock dynamically only
-    when speakers stay on the same subject.
+    Spoken subjects use up to 4 unseen angles so active conversations crossfade across multiple
+    real photos of the spoken topic instead of dropping into unrelated landscape screensavers,
+    while any new spoken subject still crossfades immediately once ``MIN_PHOTO_DELAY_S`` elapses.
     """
-    pace_bias = (50.0 - max(1.0, min(100.0, float(slider_pct)))) * 0.04  # -2.0s .. +1.96s
     if available_unseen <= 0:
-        return 0, 10.0
+        return 0, 12.0
+    base_dwell = slider_pct_to_delay_s(slider_pct)
     if is_ambient:
-        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(13.5 + pace_bias, 1)))
+        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(max(base_dwell, 12.0), 1)))
         return 1, dwell
     if is_answer:
-        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(11.5 + pace_bias, 1)))
-        return 1, dwell
+        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(base_dwell + 1.0, 1)))
+        return min(2, available_unseen), dwell
     if is_followup:
-        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(8.5 + pace_bias, 1)))
-        return 1, dwell
-    if score >= 9.0:
-        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(9.5 + pace_bias, 1)))
-        return 1, dwell
+        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(base_dwell, 1)))
+        return min(2, available_unseen), dwell
     if score >= 8.0:
-        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(8.5 + pace_bias, 1)))
-        return 1, dwell
-    dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(7.5 + pace_bias, 1)))
-    return 1, dwell
+        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(base_dwell, 1)))
+        return min(4, available_unseen), dwell
+    dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(base_dwell - 1.5, 1)))
+    return min(2, available_unseen), dwell
 
 _ALLOWED_ALBUM_HOSTS = frozenset(
     {"photos.app.goo.gl", "photos.google.com", "www.icloud.com"}
@@ -320,9 +318,9 @@ _GPHOTOS_URL_RE = re.compile(
 
 
 def slider_pct_to_delay_s(pct: float) -> float:
-    """Map Atmosphere pacing slider (``1..100%``) inside the fluid ``[5.0s, 20.0s]`` window."""
+    """Map Atmosphere pacing slider (``1..100%``) inside the fluid ``[4.5s, 20.0s]`` window."""
     if not math.isfinite(pct):
-        return 12.5
+        return 13.0
     clamped = max(1.0, min(100.0, float(pct)))
     for idx in range(len(_SLIDER_CURVE_POINTS) - 1):
         p0, d0 = _SLIDER_CURVE_POINTS[idx]

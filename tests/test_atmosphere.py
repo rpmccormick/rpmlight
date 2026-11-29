@@ -1,6 +1,7 @@
 from rpmlight.atmosphere import (
     MAX_PHOTO_DELAY_S,
     MIN_PHOTO_DELAY_S,
+    QUIET_AMBIENT_AFTER_S,
     choose_photo_plan,
     decode_cast_message_body,
     delay_s_to_slider_pct,
@@ -18,15 +19,20 @@ from rpmlight.atmosphere import (
 
 
 def test_atmosphere_slider_curve_and_roundtrip() -> None:
+    assert MIN_PHOTO_DELAY_S == 4.5
+    assert MAX_PHOTO_DELAY_S == 20.0
+    assert QUIET_AMBIENT_AFTER_S == 55.0
     assert slider_pct_to_delay_s(1) == 20.0
-    assert slider_pct_to_delay_s(50) == 12.5
-    assert slider_pct_to_delay_s(100) == 5.0
+    assert slider_pct_to_delay_s(25) == 16.5
+    assert slider_pct_to_delay_s(50) == 13.0
+    assert slider_pct_to_delay_s(75) == 8.5
+    assert slider_pct_to_delay_s(100) == 4.5
     assert delay_s_to_slider_pct(20.0) == 1
-    assert delay_s_to_slider_pct(12.5) == 50
-    assert delay_s_to_slider_pct(5.0) == 100
+    assert delay_s_to_slider_pct(13.0) == 50
+    assert delay_s_to_slider_pct(4.5) == 100
 
 
-def test_director_v3_subject_shift_one_photo_default_and_dwell_bounds() -> None:
+def test_director_v4_subject_shift_conversation_locked_angles_and_dwell_bounds() -> None:
     assert extract_photo_id(
         "https://images.pexels.com/photos/17421932/pexels-photo-17421932.jpeg?auto=compress"
     ) == "pexels:17421932"
@@ -38,11 +44,12 @@ def test_director_v3_subject_shift_one_photo_default_and_dwell_bounds() -> None:
     assert is_same_subject("balloon", "huge thanksgiving parade balloons", "balloon", "colorful hot air balloon") is False
     assert is_same_subject("deer", "two cute baby deer", "oven", "modern electric kitchen oven") is False
 
-    # Every initial spoken subject starts at 1 photo (earned 2nd/3rd angles only on continued same-subject chat)
+    # Spoken subjects plan up to 4 unseen angles so active conversations never drop into landscape screensavers
     angles_hi, dwell_hi = choose_photo_plan(score=10.0, available_unseen=5, slider_pct=50.0)
-    assert angles_hi == 1
-    assert MIN_PHOTO_DELAY_S <= dwell_hi <= 10.0
+    assert angles_hi == 4
+    assert dwell_hi == 13.0
 
+    # Ambient discovery themes stay at 1 photo per pick
     angles_amb, dwell_amb = choose_photo_plan(
         score=6.0, available_unseen=4, is_ambient=True, slider_pct=1.0
     )
@@ -50,8 +57,8 @@ def test_director_v3_subject_shift_one_photo_default_and_dwell_bounds() -> None:
     assert MIN_PHOTO_DELAY_S <= dwell_amb <= MAX_PHOTO_DELAY_S
 
     angles_fast, dwell_fast = choose_photo_plan(score=9.5, available_unseen=3, slider_pct=100.0)
-    assert angles_fast == 1
-    assert MIN_PHOTO_DELAY_S <= dwell_fast <= MAX_PHOTO_DELAY_S
+    assert angles_fast == 3
+    assert dwell_fast == 4.5
 
 
 def test_quota_prefilter_and_fallback_garbage_rejection() -> None:
