@@ -15,17 +15,297 @@ import time
 import urllib.parse
 
 MIN_PHOTO_DELAY_S = 5.0
-MAX_PHOTO_DELAY_S = 300.0
+MAX_PHOTO_DELAY_S = 20.0
 DEFAULT_SLIDER_PCT = 50
 DEFAULT_AMBILED_BRIGHTNESS_PCT = 85
 
 _SLIDER_CURVE_POINTS: tuple[tuple[float, float], ...] = (
     (1.0, MAX_PHOTO_DELAY_S),
-    (25.0, 120.0),
-    (50.0, 45.0),
-    (75.0, 15.0),
+    (25.0, 16.5),
+    (50.0, 12.5),
+    (75.0, 8.5),
     (100.0, MIN_PHOTO_DELAY_S),
 )
+
+_PEXELS_ID_RE = re.compile(r"/photos/(\d+)/")
+_GPHOTOS_ID_RE = re.compile(r"googleusercontent\.com/(?:pw/)?([A-Za-z0-9_-]{16,})")
+_SUBJECT_STOP_WORDS = frozenset(
+    {
+        "a", "an", "and", "at", "by", "for", "from", "in", "into", "near", "of", "on", "or",
+        "over", "some", "the", "to", "two", "three", "with", "modern", "vintage", "cute",
+        "beautiful", "colorful", "bright", "dark", "warm", "golden", "hour", "view", "photo",
+        "close", "up", "little", "big", "large", "small", "huge", "giant", "fresh", "classic",
+    }
+)
+_CONVERSATIONAL_FILLER_WORDS = frozenset(
+    {
+        "a", "about", "above", "across", "actually", "after", "afternoon", "again", "against",
+        "aha", "ahh", "all", "almost", "along", "already", "also", "although", "always", "am",
+        "allowed", "among", "an", "and", "another", "any", "anybody", "anyone", "anything", "anyway",
+        "anyways", "anywhere", "are", "aren't", "around", "as", "at", "awesome", "back", "bad",
+        "basically", "be", "because", "been", "before", "behind", "being", "believe", "believed",
+        "below", "between", "beyond", "both", "bro", "but", "by", "bye", "came", "can", "can't",
+        "cannot", "cause", "certainly", "check", "closed", "come", "comes", "coming", "cool",
+        "correct", "could", "couldn't", "crazy", "dang", "darn", "definitely", "did", "didn't",
+        "different", "do", "does", "doesn't", "doing", "don't", "done", "down", "dude", "during",
+        "each", "early", "eat", "eating", "either", "else", "enough", "even", "evening", "ever",
+        "every", "everybody", "everyone", "everything", "everywhere", "exactly", "excuse", "far",
+        "fast", "favorite", "feel", "feeling", "feels", "felt", "few", "find", "finding", "finds",
+        "fine", "first", "folks", "for", "forward", "found", "friday", "from", "funny", "gave",
+        "get", "gets", "getting", "give", "given", "gives", "giving", "go", "god", "goes",
+        "going", "gone", "good", "gosh", "got", "gotta", "gotten", "great", "guess", "guessed",
+        "guy", "guys", "had", "hadn't", "happen", "happened", "has", "hasn't", "have", "haven't",
+        "having", "he", "he'd", "he'll", "he's", "heck", "hello", "her", "here", "here's", "hers",
+        "herself", "hey", "hi", "him", "himself", "his", "hmm", "hold", "hour", "hours", "how",
+        "how's", "however", "huh", "i", "i'd", "i'll", "i'm", "i've", "if", "in", "indeed",
+        "instead", "into", "is", "isn't", "it", "it'll", "it's", "its", "itself", "just", "keep",
+        "keeping", "keeps", "kept", "kind", "kinda", "knew", "know", "knowing", "known", "knows",
+        "last", "late", "later", "least", "less", "let", "let's", "lets", "like", "liked",
+        "likely", "literally", "little", "lol", "long", "look", "looked", "looking", "looks",
+        "lot", "lots", "made", "make", "makes", "making", "man", "many", "may", "maybe", "me",
+        "mean", "meaning", "means", "meant", "might", "mine", "minute", "minutes", "monday",
+        "month", "months", "more", "morning", "most", "mostly", "much", "must", "my", "myself",
+        "nah", "near", "nearly", "need", "needed", "needing", "needs", "neither", "never", "new",
+        "next", "nice", "no", "nobody", "none", "nope", "nor", "not", "nothing", "now", "nowhere",
+        "of", "off", "often", "oh", "ok", "okay", "old", "on", "once", "one", "ones", "only",
+        "onto", "ooh", "open", "or", "other", "others", "ought", "our", "ours", "ourselves",
+        "out", "over", "own", "part", "people", "perhaps", "person", "personal", "place", "play",
+        "played", "playing", "please", "plus", "point", "pretty", "probably", "put", "puts",
+        "putting", "quite", "rather", "ready", "real", "really", "right", "round", "said", "same",
+        "saturday", "saw", "say", "saying", "says", "second", "seconds", "see", "seeing", "seem",
+        "seemed", "seems", "seen", "sees", "seriously", "several", "shall", "she", "she'd",
+        "she'll", "she's", "should", "shouldn't", "since", "so", "some", "somebody", "somehow",
+        "someone", "something", "sometimes", "somewhere", "soon", "sorry", "sort", "sorta",
+        "start", "started", "still", "stop", "stopped", "stuff", "such", "sunday", "super",
+        "sure", "take", "taken", "takes", "taking", "talk", "talked", "talking", "talks", "tell",
+        "telling", "tells", "thank", "thanks", "that", "that'll", "that's", "the", "their",
+        "theirs", "them", "themselves", "then", "there", "there's", "these", "they", "they'd",
+        "they'll", "they're", "they've", "thing", "things", "think", "thinking", "thinks",
+        "third", "this", "those", "though", "thought", "three", "through", "thursday", "till",
+        "time", "times", "to", "today", "together", "told", "tomorrow", "tonight", "too", "took",
+        "totally", "toward", "towards", "tried", "tries", "true", "truly", "try", "trying",
+        "tuesday", "turn", "turned", "two", "uh", "um", "under", "unless", "until", "up", "upon",
+        "us", "use", "used", "uses", "using", "usually", "very", "wait", "waiting", "walk",
+        "walked", "walking", "wanna", "want", "wanted", "wanting", "wants", "was", "wasn't",
+        "watch", "watching", "way", "ways", "we", "we'd", "we'll", "we're", "we've", "wednesday",
+        "week", "weeks", "weird", "well", "went", "were", "weren't", "what", "what's", "whatever",
+        "when", "whenever", "where", "where's", "wherever", "whether", "which", "while", "who",
+        "who's", "whoa", "whole", "whom", "whose", "why", "will", "with", "within", "without",
+        "won't", "wonder", "word", "words", "work", "worked", "working", "works", "would",
+        "wouldn't", "wow", "wrong", "ya", "y'all", "yeah", "year", "years", "yep", "yes",
+        "yesterday", "yet", "you", "you'd", "you'll", "you're", "you've", "your", "yours",
+        "yourself", "yourselves",
+    }
+)
+_AMBIGUOUS_SINGLE_WORDS = frozenset(
+    {
+        "launch", "camera", "cameras", "photo", "photos", "picture", "pictures", "image",
+        "images", "video", "videos", "screen", "television", "light", "lights", "sound",
+        "voice", "music", "house", "living", "phrase", "phrases", "bathroom", "toilet",
+        "restroom", "microphone", "dirty", "therapy", "blowing", "catching", "crowded",
+    }
+)
+_BANNED_CURATE_TOPICS = frozenset(
+    {
+        "bathroom", "restroom", "toilet", "urinal", "pee", "peeing", "poop", "feces", "diaper",
+        "dirty", "filthy", "therapy", "therapist", "depression", "pill", "pills",
+        "medicine bottle", "youtube video logo", "atlas view map", "glowing studio microphone",
+        "studio microphone", "microphone", "computer screen", "television screen",
+        "blank screen", "error message", "question mark", "crowded", "correct", "incorrect",
+        "phrase", "phrases", "sentence", "word", "words", "catching", "blowing", "working",
+        "talking", "looking", "saying", "going", "making", "taking", "getting", "having",
+        "thinking", "trying", "waiting", "morning", "afternoon", "evening", "tonight", "today",
+        "yesterday", "tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday",
+        "saturday", "sunday", "camera", "cameras", "photo", "photos", "picture", "pictures",
+        "image", "images",
+    }
+)
+_BANNED_TOPIC_TOKENS = frozenset(
+    {"bathroom", "restroom", "toilet", "urinal", "peeing", "feces", "poop"}
+)
+_META_COMPLAINT_RE = re.compile(
+    r"\b(?:not\s+working|stop\s+this\s+thing|why\s+is\s+it\s+showing|"
+    r"stuck\s+on\s+(?:this|that|the)|still\s+on\s+the\s+same)\b",
+    re.IGNORECASE,
+)
+_DISMISS_PHOTO_CUE_RE = re.compile(
+    r"\b(?:next\s+(?:photo|picture|image|slide|one)|"
+    r"change\s+(?:the\s+)?(?:photo|picture|image|it)|"
+    r"different\s+(?:photo|picture|image|one)|"
+    r"skip\s+(?:this\s+)?(?:photo|picture|image|one)?|"
+    r"another\s+(?:photo|picture|one)|"
+    r"(?:wrong|bad|same)\s+(?:photo|picture|image)|"
+    r"still\s+(?:quite\s+)?the\s+same|"
+    r"get\s+off\s+this\s+(?:photo|picture|one)?)\b",
+    re.IGNORECASE,
+)
+_SHORT_VALID_TOKENS = frozenset({"ox", "rv", "dj", "uk", "la", "dc", "ny", "tv", "ai"})
+
+
+def extract_photo_id(url: str) -> str:
+    """Return a canonical provider-normalized photo identifier so seen images never repeat."""
+    clean = url.strip()
+    if not clean:
+        return ""
+    m_px = _PEXELS_ID_RE.search(clean)
+    if m_px:
+        return f"pexels:{m_px.group(1)}"
+    m_gp = _GPHOTOS_ID_RE.search(clean)
+    if m_gp:
+        return f"gphotos:{m_gp.group(1)}"
+    parsed = urllib.parse.urlparse(clean)
+    return f"{parsed.netloc.lower()}:{parsed.path}"
+
+
+def subject_tokens(text: str) -> set[str]:
+    """Extract normalized root tokens for subject-shift comparison."""
+    out: set[str] = set()
+    for raw in re.findall(r"[a-z0-9]{3,}", text.lower()):
+        if raw in _SUBJECT_STOP_WORDS or raw.isdigit():
+            continue
+        stem = raw[:-1] if (len(raw) >= 4 and raw.endswith("s") and not raw.endswith("ss")) else raw
+        out.add(stem)
+    return out
+
+
+def is_same_subject(
+    prev_root: str,
+    prev_topic: str,
+    new_root: str,
+    new_topic: str,
+) -> bool:
+    """Return True only when the incoming topic elaborates on the SAME specific subject.
+
+    Prevents distinct subjects sharing a broad tail noun (e.g. 'texas longhorns football' vs
+    'notre dame fighting irish football', or 'thanksgiving parade balloons' vs 'hot air balloon')
+    from being merged instead of cutting immediately.
+    """
+    p_toks = subject_tokens(prev_topic or prev_root)
+    n_toks = subject_tokens(new_topic or new_root)
+    if not p_toks or not n_toks:
+        return False
+    shared = p_toks & n_toks
+    if not shared:
+        return False
+    smaller = min(len(p_toks), len(n_toks))
+    return (len(shared) / smaller) >= 0.66
+
+
+def is_dismiss_photo_cue(transcript: str) -> bool:
+    """Return True when a speaker asks to skip or complains it's the wrong/same photo."""
+    return bool(_DISMISS_PHOTO_CUE_RE.search(transcript))
+
+
+def is_meta_app_complaint(transcript: str) -> bool:
+    """Return True for meta remarks about the display/app that should expire stale photos, not curate."""
+    return bool(_META_COMPLAINT_RE.search(transcript))
+
+
+def has_curatable_speech(transcript: str) -> bool:
+    """Local pre-filter to avoid wasting Gemini quota on filler fragments ('Got ya', 'Haven't they?')."""
+    clean = transcript.strip()
+    if len(clean) < 3 or is_meta_app_complaint(clean):
+        return False
+    words = [
+        w.strip("'")
+        for w in re.findall(r"[a-z0-9']+", clean.lower())
+        if w.strip("'")
+    ]
+    if not words:
+        return False
+    if len(words) == 1:
+        w = words[0]
+        if (
+            len(w) < 5
+            or w.isdigit()
+            or w in _CONVERSATIONAL_FILLER_WORDS
+            or w in _AMBIGUOUS_SINGLE_WORDS
+            or w.endswith(("ing", "ed", "ly"))
+        ):
+            return False
+        return True
+    for w in words:
+        if w in _CONVERSATIONAL_FILLER_WORDS:
+            continue
+        if w.isdigit() and len(w) == 4:
+            return True
+        if not w.isdigit() and (len(w) >= 3 or w in _SHORT_VALID_TOKENS):
+            return True
+    return False
+
+
+def is_rejected_curate_topic(
+    topic: str,
+    topic_root: str = "",
+    *,
+    score: float = 8.0,
+    is_answer: bool = False,
+    wiki_query: str = "",
+) -> bool:
+    """Block awkward/meta topics and svsrva.com rate-limit regex-fallback non-nouns."""
+    clean = re.sub(r"\s+", " ", topic.strip().lower())
+    root = topic_root.strip().lower()
+    if not clean:
+        return True
+    if is_answer:
+        return False
+    if clean in _BANNED_CURATE_TOPICS or root in _BANNED_TOPIC_TOKENS:
+        return True
+    toks = re.findall(r"[a-z0-9]+", clean)
+    if not toks or any(t in _BANNED_TOPIC_TOKENS for t in toks):
+        return True
+    # Single-word low-score (<=7) without wiki_query is svsrva.com's regex fallback signature
+    if len(toks) == 1 and not wiki_query.strip() and score <= 7.0:
+        w = toks[0]
+        if (
+            w in _CONVERSATIONAL_FILLER_WORDS
+            or w in _AMBIGUOUS_SINGLE_WORDS
+            or w.endswith(
+                (
+                    "ing", "ed", "ly", "tion", "sion", "ment", "ness",
+                    "able", "ible", "ous", "ive", "less", "ful",
+                )
+            )
+        ):
+            return True
+    return False
+
+
+def choose_photo_plan(
+    *,
+    score: float,
+    available_unseen: int,
+    is_answer: bool = False,
+    is_ambient: bool = False,
+    is_followup: bool = False,
+    slider_pct: float = 50.0,
+) -> tuple[int, float]:
+    """Decide ``(max_angles_to_show, per_photo_dwell_s)`` clamped strictly to ``[5.0, 20.0]``.
+
+    Every spoken subject starts with ``1`` photo so passing mentions or Whisper mishears never
+    lock the screen into a 30–40s multi-photo sequence; 2nd/3rd angles unlock dynamically only
+    when speakers stay on the same subject.
+    """
+    pace_bias = (50.0 - max(1.0, min(100.0, float(slider_pct)))) * 0.04  # -2.0s .. +1.96s
+    if available_unseen <= 0:
+        return 0, 10.0
+    if is_ambient:
+        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(13.5 + pace_bias, 1)))
+        return 1, dwell
+    if is_answer:
+        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(11.5 + pace_bias, 1)))
+        return 1, dwell
+    if is_followup:
+        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(8.5 + pace_bias, 1)))
+        return 1, dwell
+    if score >= 9.0:
+        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(9.5 + pace_bias, 1)))
+        return 1, dwell
+    if score >= 8.0:
+        dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(8.5 + pace_bias, 1)))
+        return 1, dwell
+    dwell = max(MIN_PHOTO_DELAY_S, min(MAX_PHOTO_DELAY_S, round(7.5 + pace_bias, 1)))
+    return 1, dwell
 
 _ALLOWED_ALBUM_HOSTS = frozenset(
     {"photos.app.goo.gl", "photos.google.com", "www.icloud.com"}
@@ -40,9 +320,9 @@ _GPHOTOS_URL_RE = re.compile(
 
 
 def slider_pct_to_delay_s(pct: float) -> float:
-    """Map Atmosphere brightness slider (``1..100%``) to photo delay (``300s..5s``)."""
+    """Map Atmosphere pacing slider (``1..100%``) inside the fluid ``[5.0s, 20.0s]`` window."""
     if not math.isfinite(pct):
-        return 45.0
+        return 12.5
     clamped = max(1.0, min(100.0, float(pct)))
     for idx in range(len(_SLIDER_CURVE_POINTS) - 1):
         p0, d0 = _SLIDER_CURVE_POINTS[idx]

@@ -138,6 +138,19 @@ def test_brown_skin_wood_protection_and_bayer_fringe_cancellation() -> None:
     assert r_t3 >= 100
     assert r_t3 > g_t3 * 2.5
 
+    # Dark TV screen with warm room bounce / red dark current (y=13, u=125 [-3], v=140 [+12]) MUST NOT turn red!
+    frame_dark_bounce = _make_i420_frame(y_val=13, u_val=125, v_val=140)
+    mv_db = memoryview(frame_dark_bounce)
+    r_db, g_db, _b_db = sample_box_fast(
+        mv_db[:y_size],
+        mv_db[y_size : y_size + uv_size],
+        mv_db[y_size + uv_size :],
+        ey_idx,
+        euv_idx,
+    )
+    assert r_db <= 10
+    assert r_db <= g_db + 3
+
     # 100% gray screen with mild warm corner vignette (y=42, u=126 [-2], v=134 [+6]) must stay neutral gray, NOT red
     frame_gray_corner = _make_i420_frame(y_val=42, u_val=126, v_val=134)
     mv_gc = memoryview(frame_gray_corner)

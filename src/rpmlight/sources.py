@@ -9,7 +9,7 @@ def build_brilliant_imx_gst_cmd(
     crop_y: int = 272,
     crop_w: int = 320,
     crop_h: int = 176,
-    gain: float = 3.4,
+    gain: float = 2.6,
     exposure: int = 68,
 ) -> list[str]:
     """Build the zero-latency GStreamer pipeline for Brilliant Control i.MX6 panels."""

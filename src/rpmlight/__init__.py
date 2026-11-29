@@ -2,10 +2,18 @@
 
 from rpmlight.atmosphere import (
     CastV2PhotoSink,
+    choose_photo_plan,
     delay_s_to_slider_pct,
+    extract_photo_id,
+    has_curatable_speech,
     is_allowed_personal_album_url,
+    is_dismiss_photo_cue,
+    is_meta_app_complaint,
+    is_rejected_curate_topic,
+    is_same_subject,
     parse_google_photos_album_html,
     slider_pct_to_delay_s,
+    subject_tokens,
 )
 from rpmlight.brilliant_plugin import (
     BrilliantAmbiPluginState,
@@ -44,7 +52,7 @@ from rpmlight.tpu import (
     query_gemini_vision_cue,
 )
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 __all__ = [
     "BrilliantAmbiPluginState",
@@ -68,17 +76,25 @@ __all__ = [
     "build_depth_glow_boxes",
     "build_diamond_boxes",
     "build_sampling_boxes",
+    "choose_photo_plan",
     "describe_slider_setting",
     "delay_s_to_slider_pct",
     "estimate_i420_active_bbox_norm",
+    "extract_photo_id",
+    "has_curatable_speech",
     "hue_color_and_bri",
     "i420_to_ppm",
     "infer_scene_cue",
     "is_allowed_personal_album_url",
+    "is_dismiss_photo_cue",
+    "is_meta_app_complaint",
+    "is_rejected_curate_topic",
+    "is_same_subject",
     "parse_google_photos_album_html",
     "query_gemini_vision_cue",
     "sample_box_fast",
     "slider_pct_to_delay_s",
     "start_brilliant_virtual_light",
+    "subject_tokens",
     "suppress_non_dominant",
 ]

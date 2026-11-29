@@ -624,6 +624,12 @@ def sample_box_fast(
         u = u_plane[uv_i] - 128
         v = v_plane[uv_i] - 128
 
+        # Dark-scene Red (Cr) black-floor pedestal: subtract warm room bounce & CMOS red dark current
+        # strictly in dark luma (yv < 24: -4 LSB for yv <= 15, tapering smoothly to 0 at yv == 24).
+        if yv < 24 and v > 0:
+            ped = 4 if yv <= 15 else ((24 - yv + 1) >> 1)
+            v = 0 if v <= ped else (v - ped)
+
         # Neutralize bggr sensor false teal/green offset ONLY on bright white/light-gray pixels (yv >= 85)
         if yv >= 85 and -8 <= u <= 24 and -24 <= v <= 4 and (u * u + v * v) < 750:
             u = int(u * 0.25)
@@ -632,13 +638,13 @@ def sample_box_fast(
             u = int(u * 1.35)
             v = int(v * 1.20)
         elif (
-            12 <= yv <= 34
-            and v >= 11
-            and -7 <= u <= -1
+            16 <= yv <= 36
+            and v >= 15
+            and -9 <= u <= -1
             and (yv - 6) <= v * 2.1
             and v >= (-u) * 2.0
         ):
-            # True 650nm OLED Red (e.g. Terminator POV vision): G=0, B=0 so Y is low relative to +V through IR-cut filter!
+            # True 650nm OLED Red (e.g. Terminator POV vision): require yv >= 16 and post-pedestal v >= 15 (raw v >= 18)
             v = int(v * 2.6)
         uv_sq = u * u + v * v
 
@@ -681,9 +687,9 @@ def sample_box_fast(
     um = u_acc // w_acc
     vm = v_acc // w_acc
     is_oled_red = (
-        11 <= ym <= 34
-        and vm >= 16
-        and -8 <= um <= -1
+        16 <= ym <= 36
+        and vm >= 22
+        and -9 <= um <= -1
         and (ym - 6) <= vm * 2.0
         and vm >= (-um) * 2.0
     )
@@ -770,27 +776,28 @@ def sample_box_fast(
     if s > 0.14:
         if h < 0.13 or h > 0.88:
             # Never over-boost weak red/brown/amber hues into blood red
-            sat_boost = 1.25 if is_vivid_red else (0.85 if s < 0.68 else 1.12)
+            sat_boost = 1.30 if is_vivid_red else (0.85 if s < 0.68 else 1.15)
         elif 0.40 <= h <= 0.56:
-            sat_boost = 1.85
+            sat_boost = 1.90 if ym >= 36 else 1.75
         else:
-            sat_boost = 1.32
+            sat_boost = 1.40 if ym >= 36 else 1.28
         s = min(1.0, 0.14 + (s - 0.14) * sat_boost)
         if ym < 52:
-            base_s_floor = 0.78 if is_oled_red else 0.50
+            neutral_floor = 0.22 if ym < 34 else 0.45
+            base_s_floor = 0.78 if is_oled_red else neutral_floor
             max_s = base_s_floor + (1.0 - base_s_floor) * min(
-                1.0, max(0.0, (ym - 12.0) / 40.0)
+                1.0, max(0.0, (ym - 14.0) / 38.0)
             )
             if s > max_s:
                 s = max_s
     else:
         s = s * 0.25
 
-    luma_drive = max(0.0, (eff_luma - 9.5) / 120.0)
+    luma_drive = max(0.0, (eff_luma - 9.5) / 98.0)
     if eff_luma < 28.0:
-        v_out = ((max(0.0, eff_luma - 9.5) / 18.5) ** 1.10) * 0.30
+        v_out = ((max(0.0, eff_luma - 9.5) / 18.5) ** 1.75) * 0.30
     else:
-        v_drive = max(luma_drive, max(0.0, (v - 0.05) / 0.72))
+        v_drive = max(luma_drive, max(0.0, (v - 0.05) / 0.70))
         v_out = min(1.0, 0.30 + 0.70 * (max(0.0, (v_drive - 0.15) / 0.85) ** 0.72))
     if s > 0.22 and 0.50 <= h <= 0.72:
         v_out *= 0.54
