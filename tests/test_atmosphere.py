@@ -62,13 +62,15 @@ def test_director_v4_subject_shift_conversation_locked_angles_and_dwell_bounds()
 
 
 def test_quota_prefilter_and_fallback_garbage_rejection() -> None:
-    # Pure conversational filler / 1-word ambiguous Whisper clips skip Gemini quota
+    # Pure conversational filler, room commands & 1-word ambiguous Whisper clips skip Gemini quota
     assert has_curatable_speech("Haven't they?") is False
     assert has_curatable_speech("Got ya.") is False
     assert has_curatable_speech("There we go.") is False
     assert has_curatable_speech("Yes. You want to make it correct.") is False
     assert has_curatable_speech("launch") is False
     assert has_curatable_speech("It's not working very well") is False
+    assert has_curatable_speech("Right, so you turn on the light in here.") is False
+    assert has_curatable_speech("Ok McBillstone, make it bright in here") is False
 
     # Substantive visual topics & trivia questions pass immediately
     assert has_curatable_speech("That's a cool hot air balloon") is True
@@ -81,9 +83,12 @@ def test_quota_prefilter_and_fallback_garbage_rejection() -> None:
     assert is_dismiss_photo_cue("Still the same picture") is True
     assert is_meta_app_complaint("It's not working very well") is True
 
-    # Regex-fallback non-nouns & awkward topics from 2026-11-28 spin are blocked
-    for bad in ("crowded", "correct", "phrase", "catching", "blowing", "saturday", "morning", "bathroom"):
-        assert is_rejected_curate_topic(bad, bad, score=7.0, is_answer=False) is True
+    # Regex-fallback non-nouns, salon/shingle homophone traps & awkward topics are blocked
+    for bad in (
+        "crowded", "correct", "phrase", "catching", "blowing", "saturday", "morning", "bathroom",
+        "tanning bed salon", "asphalt roof shingles", "bright room light", "modern room light switch",
+    ):
+        assert is_rejected_curate_topic(bad, bad, score=9.0 if " " in bad else 7.0, is_answer=False) is True
 
     assert is_rejected_curate_topic("colorful hot air balloon", "balloon", score=9.0) is False
     assert is_rejected_curate_topic("canberra", "canberra", score=10.0, is_answer=True) is False

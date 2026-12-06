@@ -18,7 +18,7 @@ MIN_PHOTO_DELAY_S = 4.5
 MAX_PHOTO_DELAY_S = 20.0
 QUIET_AMBIENT_AFTER_S = 55.0
 DEFAULT_SLIDER_PCT = 50
-DEFAULT_AMBILED_BRIGHTNESS_PCT = 85
+DEFAULT_AMBILED_BRIGHTNESS_PCT = 25
 
 _SLIDER_CURVE_POINTS: tuple[tuple[float, float], ...] = (
     (1.0, MAX_PHOTO_DELAY_S),
@@ -140,6 +140,25 @@ _DISMISS_PHOTO_CUE_RE = re.compile(
     r"get\s+off\s+this\s+(?:photo|picture|one)?)\b",
     re.IGNORECASE,
 )
+_ROOM_CMD_RE = re.compile(
+    r"\b(?:turn\s+(?:on|off|up|down)\s+(?:the\s+)?(?:lights?|lamps?|tv|television|volume|fan|ac|heat|ambiled|ambilight)|"
+    r"make\s+(?:it|the\s+room|the\s+lights?|in\s+here)\s+(?:bright(?:er)?|dim(?:mer)?|darker|warmer|cooler)|"
+    r"(?:dim|brighten)\s+(?:the\s+)?(?:lights?|room)|"
+    r"(?:ok|okay|hey)\s+(?:mcbillstone|billstone|brilliant|google|alexa|siri))\b",
+    re.IGNORECASE,
+)
+_BANNED_SUBSTRINGS = (
+    "tanning bed",
+    "tanning salon",
+    "spray tan",
+    "roof shingle",
+    "asphalt shingle",
+    "light switch",
+    "room light",
+    "septic",
+    "lingerie",
+    "underwear",
+)
 _SHORT_VALID_TOKENS = frozenset({"ox", "rv", "dj", "uk", "la", "dc", "ny", "tv", "ai"})
 
 
@@ -205,7 +224,7 @@ def is_meta_app_complaint(transcript: str) -> bool:
 def has_curatable_speech(transcript: str) -> bool:
     """Local pre-filter to avoid wasting Gemini quota on filler fragments ('Got ya', 'Haven't they?')."""
     clean = transcript.strip()
-    if len(clean) < 3 or is_meta_app_complaint(clean):
+    if len(clean) < 3 or is_meta_app_complaint(clean) or _ROOM_CMD_RE.search(clean):
         return False
     words = [
         w.strip("'")
@@ -251,6 +270,8 @@ def is_rejected_curate_topic(
     if is_answer:
         return False
     if clean in _BANNED_CURATE_TOPICS or root in _BANNED_TOPIC_TOKENS:
+        return True
+    if any(sub in clean for sub in _BANNED_SUBSTRINGS):
         return True
     toks = re.findall(r"[a-z0-9]+", clean)
     if not toks or any(t in _BANNED_TOPIC_TOKENS for t in toks):
